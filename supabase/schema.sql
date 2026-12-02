@@ -504,6 +504,9 @@ update informes_compresor set tiempo_y_delta = case
 alter table informes_compresor add constraint informes_compresor_tiempo_y_delta_check
   check (tiempo_y_delta in ('ok', 'bajo', 'alto', 'vsd'));
 
+-- GE: horómetro (texto, como en los demás equipos). Los informes anteriores quedan vacíos.
+alter table informes_grupo_electrogeno add column if not exists ge_motor_detenido_horometro text;
+
 -- GE: elimino campos 12/13/14 de "verificar con motor detenido"
 alter table informes_grupo_electrogeno drop column if exists ge_motor_detenido_dca_anticongelante;
 alter table informes_grupo_electrogeno drop column if exists ge_motor_detenido_ajuste_inyectores;

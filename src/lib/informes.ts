@@ -109,6 +109,7 @@ export function valoresVacios(): ValoresBase {
 export function valoresVaciosGE(): InformeGrupoElectrogeno {
   return {
     informe_id: "",
+    ge_motor_detenido_horometro: null,
     ge_motor_detenido_aceite_motor: null,
     ge_motor_detenido_agua_radiador: null,
     ge_motor_detenido_restriccion_aire: null,
@@ -285,6 +286,7 @@ export const CAMPO_LABELS: Record<keyof ValoresBase, string> = {
 };
 
 export const CAMPOS_GE: (keyof InformeGrupoElectrogeno)[] = [
+  "ge_motor_detenido_horometro",
   "ge_motor_detenido_aceite_motor",
   "ge_motor_detenido_agua_radiador",
   "ge_motor_detenido_restriccion_aire",
@@ -327,6 +329,7 @@ export const CAMPOS_GE: (keyof InformeGrupoElectrogeno)[] = [
 
 export const CAMPO_LABELS_GE: Record<keyof InformeGrupoElectrogeno, string> = {
   informe_id: "ID Informe",
+  ge_motor_detenido_horometro: "Horómetro",
   ge_motor_detenido_aceite_motor: "Aceite Motor",
   ge_motor_detenido_agua_radiador: "Agua Radiador",
   ge_motor_detenido_restriccion_aire: "Restricción Aire",

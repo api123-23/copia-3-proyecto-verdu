@@ -257,6 +257,7 @@ export type InformeSecadores = { informe_id: string } & Omit<
 
 export interface InformeGrupoElectrogeno {
   informe_id: string;
+  ge_motor_detenido_horometro: string | null;
   ge_motor_detenido_aceite_motor: Nivel;
   ge_motor_detenido_agua_radiador: Nivel;
   ge_motor_detenido_restriccion_aire: SiNo;

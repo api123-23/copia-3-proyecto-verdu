@@ -125,6 +125,7 @@ const ETIQUETAS_PDF_POR_TIPO: Partial<Record<TipoEquipo, Partial<Record<keyof Va
 };
 
 const ETIQUETAS_PDF_GE: Partial<Record<keyof InformeGrupoElectrogeno, string>> = {
+  ge_motor_detenido_horometro: "Horómetro",
   ge_motor_detenido_aceite_motor: "Nivel de aceite de motor",
   ge_motor_detenido_agua_radiador: "Nivel de agua radiador y refriger.",
   ge_motor_detenido_restriccion_aire: "Restricción en el filtro de aire",
@@ -184,6 +185,7 @@ const UNIDADES_PDF: Partial<Record<keyof ValoresBase, string>> = {
 };
 
 const UNIDADES_PDF_GE: Partial<Record<keyof InformeGrupoElectrogeno, string>> = {
+  ge_motor_detenido_horometro: "HRS",
   ge_funcionamiento_amperaje_f1: "A",
   ge_funcionamiento_amperaje_f2: "A",
   ge_funcionamiento_amperaje_f3: "A",

@@ -40,6 +40,9 @@ function SeccionValoresGE({
   return (
     <>
       <SubTitulo>Verificar Con Motor Detenido</SubTitulo>
+      <div className="mb-sm">
+        <CampoNumero campo="ge_motor_detenido_horometro" etiqueta="Horómetro" sufijo="HRS" texto valor={valoresGE.ge_motor_detenido_horometro} onChange={setGE("ge_motor_detenido_horometro")} />
+      </div>
       <div className="flex flex-col gap-1 mb-sm">
         <ItemSelectFull campo="ge_motor_detenido_aceite_motor" etiqueta="1. Nivel de aceite de motor" opciones={OPCIONES_NIVEL} valor={valoresGE.ge_motor_detenido_aceite_motor} onChange={setGE("ge_motor_detenido_aceite_motor")} />
         <ItemSelectFull campo="ge_motor_detenido_agua_radiador" etiqueta="2. Nivel de agua radiador y refriger." opciones={OPCIONES_NIVEL} valor={valoresGE.ge_motor_detenido_agua_radiador} onChange={setGE("ge_motor_detenido_agua_radiador")} />
