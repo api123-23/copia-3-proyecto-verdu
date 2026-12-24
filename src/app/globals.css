@@ -301,6 +301,23 @@
 /* Las firmas usan el mismo componente que las fotos, pero conservan su tamaño. */
 .pdf-download-mode .pdf-firmas .pdf-foto { height: auto; padding: 0; display: block; }
 .pdf-download-mode .pdf-firmas .pdf-foto img { height: 3rem; aspect-ratio: auto; }
+/* html2canvas mide la línea de base del texto con una imagen de 1x1 que agrega
+   al body. El `display: block` que Tailwind pone a las imágenes rompe esa medida
+   y todo el texto del PDF sale corrido hacia abajo. */
+body > div > img[width="1"][height="1"] { display: inline; }
+/* Grupo electrógeno: su tabla tiene más controles; más compacto entra en una hoja. */
+.pdf-download-mode .pdf-hoja-ge .pdf-contenido-principal { padding-top: 8mm; padding-bottom: 8mm; }
+.pdf-download-mode .pdf-hoja-ge .pdf-cabecera { grid-template-columns: 1fr 1.9fr 0.65fr; padding-bottom: 0.4rem; }
+.pdf-download-mode .pdf-hoja-ge .pdf-titulo h1 { font-size: 13pt; white-space: nowrap; }
+.pdf-download-mode .pdf-hoja-ge .pdf-bloque { margin-top: 0.4rem; }
+.pdf-download-mode .pdf-hoja-ge .pdf-bloque h2 { padding: 0.12rem 0.4rem; line-height: 1.3; }
+.pdf-download-mode .pdf-hoja-ge .pdf-ge-grid h3 { padding: 0.1rem 0.4rem; line-height: 1.3; }
+.pdf-download-mode .pdf-hoja-ge .pdf-fila { min-height: 0; padding: 0.08rem 0.4rem; line-height: 1.25; }
+.pdf-download-mode .pdf-hoja-ge .pdf-parrafo { min-height: 0; padding: 0.3rem 0.4rem; line-height: 1.35; }
+.pdf-download-mode .pdf-hoja-ge .pdf-textos > div { min-height: 0; padding: 0.25rem 0.4rem; line-height: 1.3; }
+.pdf-download-mode .pdf-hoja-ge .pdf-textos p { margin-top: 0.1rem; }
+.pdf-download-mode .pdf-hoja-ge .pdf-firmas-grid { padding-top: 0.4rem; }
+.pdf-download-mode .pdf-hoja-ge .pdf-conformidad { margin-top: 0.5rem; }
 
 .theme-toggle {
   display: inline-flex;

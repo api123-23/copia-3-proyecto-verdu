@@ -442,6 +442,37 @@ const A4_ALTO_MM = 297;
 // Ancho de una hoja A4 en px CSS: el PDF se arma igual en celular y en PC.
 const A4_ANCHO_PX = 794;
 
+// Lo que no se puede partir entre dos hojas, en px desde el borde superior de
+// la página: filas, títulos (con lo que sigue, para que no queden solos),
+// renglones de los textos y firmas.
+function tramosIndivisibles(pagina: HTMLElement): { arriba: number; abajo: number }[] {
+  const origen = pagina.getBoundingClientRect().top;
+  const tramos: { arriba: number; abajo: number }[] = [];
+  for (const el of Array.from(pagina.querySelectorAll(".pdf-fila, .pdf-firmas, .pdf-foto, .pdf-textos strong, h2, h3"))) {
+    const caja = el.getBoundingClientRect();
+    tramos.push({ arriba: caja.top - origen, abajo: caja.bottom - origen + (/^H[23]$/.test(el.tagName) ? 48 : 0) });
+  }
+  for (const parrafo of Array.from(pagina.querySelectorAll(".pdf-parrafo, .pdf-textos p"))) {
+    const rango = pagina.ownerDocument.createRange();
+    rango.selectNodeContents(parrafo);
+    // html2canvas dibuja las letras unos 2 px más abajo que el navegador.
+    for (const caja of Array.from(rango.getClientRects())) tramos.push({ arriba: caja.top - origen + 2, abajo: caja.bottom - origen + 3 });
+  }
+  return tramos;
+}
+
+// Sube el corte hasta que no parta ningún tramo. Si no hay dónde cortar (algo
+// más alto que la hoja), se corta en el límite: nunca se pierde contenido.
+function corteDeHoja(tramos: { arriba: number; abajo: number }[], desde: number, limite: number): number {
+  let corte = limite;
+  for (;;) {
+    const partido = tramos.find((t) => t.arriba < corte - 0.5 && t.abajo > corte + 0.5);
+    if (!partido) return corte;
+    corte = partido.arriba;
+    if (corte <= desde + 1) return limite;
+  }
+}
+
 export function VistaPdfInforme({
   id,
   modoDescarga = false,
@@ -602,30 +633,43 @@ export function VistaPdfInforme({
         const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
         let primera = true;
         for (const pagina of paginas) {
+          let tramos: ReturnType<typeof tramosIndivisibles> = [];
           const canvas = await html2canvas(pagina, {
             scale: escala,
             useCORS: true,
             backgroundColor: "#ffffff",
             windowWidth: A4_ANCHO_PX,
             logging: false,
+            onclone: (documento, copia) => {
+              // Las animaciones de entrada se reinician en la copia y mueven el
+              // contenido mientras se dibuja: se frenan y recién ahí se mide.
+              for (const animacion of documento.getAnimations?.() ?? []) animacion.cancel();
+              tramos = tramosIndivisibles(copia);
+            },
           });
-          // Alto de una hoja A4 en px del canvas; si el contenido es más largo
-          // se reparte en varias hojas.
+          // Si el contenido no entra en una hoja se reparte en varias, cortando
+          // entre filas y dejando el mismo margen arriba y abajo.
           const altoHojaPx = Math.floor(canvas.width * (A4_ALTO_MM / A4_ANCHO_MM));
-          for (let desde = 0; desde < canvas.height; desde += altoHojaPx) {
-            const altoTramo = Math.min(altoHojaPx, canvas.height - desde);
-            if (desde > 0 && altoTramo < altoHojaPx * 0.02) break;
+          const margen = Math.round(parseFloat(getComputedStyle(pagina).paddingBottom) * escala);
+          const fin = canvas.height - margen;
+          for (let desde = 0; desde < fin - escala; ) {
+            const arriba = desde === 0 ? 0 : margen;
+            const limite = desde + altoHojaPx - arriba - margen;
+            // Se toleran 2 px de redondeo para no agregar una hoja vacía.
+            const hasta = fin <= limite + 2 * escala ? fin : Math.floor(corteDeHoja(tramos, desde / escala, limite / escala) * escala);
+            const altoTramo = hasta - desde;
             const tramo = document.createElement("canvas");
             tramo.width = canvas.width;
-            tramo.height = altoTramo;
+            tramo.height = altoHojaPx;
             const ctx = tramo.getContext("2d");
             if (!ctx) throw new Error("Canvas no soportado");
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, tramo.width, tramo.height);
-            ctx.drawImage(canvas, 0, desde, canvas.width, altoTramo, 0, 0, canvas.width, altoTramo);
+            ctx.drawImage(canvas, 0, desde, canvas.width, altoTramo, 0, arriba, canvas.width, altoTramo);
+            desde = hasta;
             if (!primera) pdf.addPage();
             primera = false;
-            pdf.addImage(tramo.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, A4_ANCHO_MM, (altoTramo / canvas.width) * A4_ANCHO_MM);
+            pdf.addImage(tramo.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, A4_ANCHO_MM, A4_ALTO_MM);
             tramo.width = 0;
             tramo.height = 0;
           }
