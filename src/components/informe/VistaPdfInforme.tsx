@@ -442,6 +442,23 @@ const A4_ALTO_MM = 297;
 // Ancho de una hoja A4 en px CSS: el PDF se arma igual en celular y en PC.
 const A4_ANCHO_PX = 794;
 
+// Si el informe se pasa por poco de una hoja, se arma un poco más ancho y al
+// llevarlo a A4 queda más chico y entra entero (como mínimo al 85 %: la letra
+// sigue legible). Si ni así entra, queda en tamaño normal y se reparte en hojas.
+function ajustarAUnaHoja(pagina: HTMLElement): void {
+  for (const escala of [1, 0.95, 0.9, 0.85]) {
+    const ancho = A4_ANCHO_PX / escala;
+    const alto = ancho * (A4_ALTO_MM / A4_ANCHO_MM);
+    if (escala < 1) {
+      pagina.style.width = `${ancho}px`;
+      pagina.style.minHeight = `${alto}px`;
+    }
+    if (pagina.offsetHeight <= alto + 1) return;
+  }
+  pagina.style.width = "";
+  pagina.style.minHeight = "";
+}
+
 // Lo que no se puede partir entre dos hojas, en px desde el borde superior de
 // la página: filas, títulos (con lo que sigue, para que no queden solos),
 // renglones de los textos y firmas.
@@ -450,7 +467,10 @@ function tramosIndivisibles(pagina: HTMLElement): { arriba: number; abajo: numbe
   const tramos: { arriba: number; abajo: number }[] = [];
   for (const el of Array.from(pagina.querySelectorAll(".pdf-fila, .pdf-firmas, .pdf-foto, .pdf-textos strong, h2, h3"))) {
     const caja = el.getBoundingClientRect();
-    tramos.push({ arriba: caja.top - origen, abajo: caja.bottom - origen + (/^H[23]$/.test(el.tagName) ? 48 : 0) });
+    const abajo = /^H[23]$/.test(el.tagName)
+      ? Math.min(caja.bottom + 48, el.parentElement?.getBoundingClientRect().bottom ?? Infinity)
+      : caja.bottom;
+    tramos.push({ arriba: caja.top - origen, abajo: abajo - origen });
   }
   for (const parrafo of Array.from(pagina.querySelectorAll(".pdf-parrafo, .pdf-textos p"))) {
     const rango = pagina.ownerDocument.createRange();
@@ -622,6 +642,8 @@ export function VistaPdfInforme({
         const equipo = parteNombreArchivo(nombreEquipo(informe.tipo_equipo), 40) || "equipo";
         const cliente = parteNombreArchivo(informe.cliente_nombre ?? "", 60) || "cliente";
         const numero = informe.numero_registro === null ? "borrador" : formatNumero(informe.numero_registro);
+        const principal = hoja.querySelector<HTMLElement>(".pdf-contenido-principal");
+        if (principal) ajustarAUnaHoja(principal);
         ajustarImagenesSinDeformar(hoja);
         const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
         // Cada hoja se dibuja por separado: una sola imagen gigante de todo el
