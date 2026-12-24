@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { navegar } from "@/lib/hashRuta";
+import { navegar, parsearRuta } from "@/lib/hashRuta";
 import { db } from "@/lib/db";
 import { buscarClientes, leerCacheClientes } from "@/lib/clientes";
 import { INFORMES_POR_PAGINA, diaArgentina, listarRemotos, numeroDeFiltro, type FiltrosListado } from "@/lib/remoto";
@@ -113,6 +113,21 @@ function paginaCorregida(pagina: number, total: number): number | null {
 
 type ResultadoPagina = { clave: string; informes: InformeGeneral[]; total: number };
 
+// Dónde estaba la lista al abrir un informe, para volver al mismo lugar al salir.
+// Vive en memoria: al reabrir la app se empieza en la página 1.
+type LugarLista = {
+  uid: string | null;
+  pagina: number;
+  numero: string;
+  fecha: string;
+  cliente: string;
+  tecnico: string;
+  equipo: string;
+  resultado: ResultadoPagina | null;
+  scroll: number;
+};
+let lugarGuardado: LugarLista | null = null;
+
 function formatoFecha(iso: string): string {
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
@@ -138,10 +153,11 @@ export function ListaInformes() {
     return avance;
   }, [locales]);
   // Página del servidor (30 informes) y la consulta (página + filtros) a la que corresponde.
-  const [resultado, setResultado] = useState<ResultadoPagina | null>(null);
+  const [lugar] = useState(() => (lugarGuardado && lugarGuardado.uid === (sesion?.user.id ?? null) ? lugarGuardado : null));
+  const [resultado, setResultado] = useState<ResultadoPagina | null>(lugar?.resultado ?? null);
   const [falloClave, setFalloClave] = useState<string | null>(null);
-  const [pagina, setPagina] = useState(1);
-  const [remotosCargados, setRemotosCargados] = useState(false);
+  const [pagina, setPagina] = useState(lugar?.pagina ?? 1);
+  const [remotosCargados, setRemotosCargados] = useState(!!lugar?.resultado);
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [actualizando, setActualizando] = useState(false);
   const [errorActualizacion, setErrorActualizacion] = useState<string | null>(null);
@@ -162,11 +178,11 @@ export function ListaInformes() {
   }
   const [clientes, setClientes] = useState<ClienteL[]>([]);
 
-  const [filtroNumero, setFiltroNumero] = useState("");
-  const [filtroFecha, setFiltroFecha] = useState("");
-  const [filtroCliente, setFiltroCliente] = useState("");
-  const [filtroTecnico, setFiltroTecnico] = useState("");
-  const [filtroEquipo, setFiltroEquipo] = useState("");
+  const [filtroNumero, setFiltroNumero] = useState(lugar?.numero ?? "");
+  const [filtroFecha, setFiltroFecha] = useState(lugar?.fecha ?? "");
+  const [filtroCliente, setFiltroCliente] = useState(lugar?.cliente ?? "");
+  const [filtroTecnico, setFiltroTecnico] = useState(lugar?.tecnico ?? "");
+  const [filtroEquipo, setFiltroEquipo] = useState(lugar?.equipo ?? "");
 
   // Los filtros se aplican en el servidor sobre TODOS los informes.
   const numeroFiltro = numeroDeFiltro(filtroNumero);
@@ -394,6 +410,23 @@ export function ListaInformes() {
     return () => marcarListaCargada(false);
   }, [primeraCargaLista]);
 
+  // Al abrir un informe (no uno nuevo: ese aparece en la página 1) se guarda el lugar.
+  useLayoutEffect(() => () => {
+    if (!["informe", "pdf"].includes(parsearRuta(window.location.hash).tipo)) return;
+    lugarGuardado = {
+      uid: uidSesion, pagina, numero: filtroNumero, fecha: filtroFecha, cliente: filtroCliente,
+      tecnico: filtroTecnico, equipo: filtroEquipo, resultado, scroll: window.scrollY,
+    };
+  }, [uidSesion, pagina, filtroNumero, filtroFecha, filtroCliente, filtroTecnico, filtroEquipo, resultado]);
+  // Se usa una sola vez; la altura se repone cuando las tarjetas ya están dibujadas.
+  useEffect(() => { lugarGuardado = null; }, []);
+  const alturaRepuesta = useRef(false);
+  useLayoutEffect(() => {
+    if (!primeraCargaLista || !lugar || alturaRepuesta.current) return;
+    alturaRepuesta.current = true;
+    window.scrollTo(0, lugar.scroll);
+  }, [primeraCargaLista, lugar]);
+
   if (cargando || !locales) return <PantallaCarga mensaje="Cargando informes..." />;
 
   const resultadoVigente = resultado?.clave === claveConsulta ? resultado : null;
@@ -427,7 +460,11 @@ export function ListaInformes() {
   const informesMap = new Map<string, InformeGeneral>();
   if (online) {
     // La copia local (con cambios sin subir) reemplaza a la del servidor.
-    for (const r of remotosVisibles) if (!idsLocales.has(r.id)) informesMap.set(r.id, r);
+    // Si se editó desde otra página, se la ve en su lugar (no desaparece hasta subir).
+    for (const r of remotosVisibles) {
+      const visible = idsLocales.has(r.id) ? localesFiltrados.find((l) => l.id === r.id) : r;
+      if (visible) informesMap.set(r.id, visible);
+    }
   }
   if (pagina === 1 || !online) {
     for (const l of localesFiltrados) informesMap.set(l.id, l);
