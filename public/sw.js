@@ -1,4 +1,4 @@
-const CACHE = "verdu-shell-2UXGnhOKNwDpTy2jIODcr";
+const CACHE = "verdu-shell-wzJ-z-bJa-mFIUjYxamIs";
 const PREFIJO = "verdu-shell-";
 const PRECACHE = [
   "/",

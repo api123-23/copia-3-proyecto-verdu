@@ -8,6 +8,7 @@ export type NombreIconoLinea =
   | "salir"
   | "luna"
   | "chevron"
+  | "filtro"
   | "sin-red"
   | "red"
   | "buscar"
@@ -45,6 +46,7 @@ const DIBUJOS: Record<NombreIconoLinea, React.ReactNode> = {
   salir: <path d="M15 17l5-5-5-5M20 12H9M12 21H6a2 2 0 01-2-2V5a2 2 0 012-2h6" />,
   luna: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   chevron: <path d="M9 6l6 6-6 6" />,
+  filtro: <path d="M4 6h16M7 12h10M10 18h4" />,
   "sin-red": (
     <path d="M3 3l18 18M8.6 8.6A5.5 5.5 0 0117.9 10a4 4 0 012.3 6.9M17 19H7a4.5 4.5 0 01-1.6-8.7" />
   ),

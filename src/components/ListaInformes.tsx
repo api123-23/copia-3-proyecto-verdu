@@ -17,6 +17,7 @@ import { usePerfil } from "@/lib/usePerfil";
 import { useEnLinea } from "@/lib/useEnLinea";
 import { LogoTipo } from "@/components/LogoTipo";
 import { Icono } from "@/components/Icono";
+import { FiltrosMovil } from "@/components/FiltrosMovil";
 import { PantallaCarga } from "@/components/PantallaCarga";
 import { VistaPdfInforme } from "@/components/informe/VistaPdfInforme";
 
@@ -118,7 +119,7 @@ function formatoFecha(iso: string): string {
 
 export function ListaInformes() {
   const { cargando, sesion } = useSesion(true);
-  const { esObservador, perfil } = usePerfil();
+  const { esMaster, esObservador, perfil } = usePerfil();
   const enLinea = useEnLinea();
   const locales = useLiveQuery(
     () => db.informes.where("estado_sync").notEqual("sincronizado").toArray(),
@@ -654,7 +655,8 @@ export function ListaInformes() {
           No se pudo actualizar. Los datos locales se conservaron. {errorActualizacion}
         </div>
       ) : null}
-      <div className="flex items-center justify-between">
+      {/* Lugar reservado para "Informar errores": a la derecha en el celular, a la izquierda en PC. */}
+      <div className="flex flex-wrap items-center gap-x-2 md:justify-between">
         <p className="text-[12px] font-bold text-on-surface-variant hidden md:block">
           {totalMostrado} informe{totalMostrado === 1 ? "" : "s"}
           {tieneFiltros ? " (filtrado)" : ""}
@@ -677,6 +679,22 @@ export function ListaInformes() {
            ) : null}
            Actualizar
         </button>
+        {esMaster && !esPc ? (
+          <FiltrosMovil
+            filtros={{
+              cliente: { clave: "cliente", valor: filtroCliente, texto: clienteFiltro, cambiar: (v) => { setFiltroCliente(v); setPagina(1); } },
+              tecnico: { clave: "tecnico", valor: filtroTecnico, texto: tecnicoNombre.get(filtroTecnico) ?? filtroTecnico.slice(0, 8), cambiar: (v) => { setFiltroTecnico(v); setPagina(1); } },
+              equipo: { clave: "equipo", valor: filtroEquipo, texto: etiquetaTipo.get(filtroEquipo) ?? filtroEquipo, cambiar: (v) => { setFiltroEquipo(v); setPagina(1); } },
+              numero: { clave: "numero", valor: filtroNumero, texto: `Nº ${filtroNumero.trim()}`, cambiar: (v) => { setFiltroNumero(v); setPagina(1); } },
+              fecha: { clave: "fecha", valor: filtroFecha, texto: filtroFecha.split("-").reverse().join("/"), cambiar: (v) => { setFiltroFecha(v); setPagina(1); } },
+            }}
+            clientes={clientes.map((c) => c.nombre)}
+            tecnicos={opcionesTecnico.map((t) => ({ valor: t.id, texto: tecnicoNombre.get(t.id) ?? t.id.slice(0, 8) }))}
+            equipos={TIPOS_EQUIPO.map((t) => ({ valor: t.value, texto: t.label }))}
+            resultado={cargandoPagina ? "Buscando…" : `${totalMostrado} informe${totalMostrado === 1 ? "" : "s"}`}
+            onLimpiar={limpiarFiltros}
+          />
+        ) : null}
       </div>
 
       {panelFiltros}
