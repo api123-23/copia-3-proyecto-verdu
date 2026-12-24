@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { navegar } from "@/lib/hashRuta";
 import { db } from "@/lib/db";
 import { buscarClientes, leerCacheClientes } from "@/lib/clientes";
 import { INFORMES_POR_PAGINA, diaArgentina, listarRemotos, numeroDeFiltro, type FiltrosListado } from "@/lib/remoto";
@@ -117,7 +118,7 @@ function formatoFecha(iso: string): string {
 
 export function ListaInformes() {
   const { cargando, sesion } = useSesion(true);
-  const { esMaster, esObservador, perfil } = usePerfil();
+  const { esObservador, perfil } = usePerfil();
   const enLinea = useEnLinea();
   const locales = useLiveQuery(
     () => db.informes.where("estado_sync").notEqual("sincronizado").toArray(),
@@ -402,14 +403,17 @@ export function ListaInformes() {
   const totalServidor = resultadoVigente?.total ?? (cargandoPagina ? resultado?.total ?? 0 : 0);
   const totalPaginas = Math.max(1, Math.ceil(totalServidor / INFORMES_POR_PAGINA));
 
-  const pendientesLocales = locales.filter((l) =>
-    l.estado_sync !== "sincronizado" && (esMaster || esObservador || l.estado_firma !== "firmado" || !l.listo_para_enviar)
-  );
+  // El técnico ve sus informes ya firmados por el cliente (24 h, lo limita el
+  // servidor) solo como vista PDF. Un borrador firmado sin enviar se sigue editando.
+  function abrirInforme(inf: InformeGeneral) {
+    const soloLectura = esObservador || (perfil?.rol === "tecnico" && inf.estado_firma === "firmado" && inf.listo_para_enviar);
+    navegar(`#/informe/${encodeURIComponent(inf.id)}${soloLectura ? "/pdf" : ""}`);
+  }
 
   // Borradores y pendientes viven en el equipo: se filtran acá (con los mismos
   // criterios que el servidor) y se muestran siempre en la página 1.
   const clienteFiltroMin = clienteFiltro.toLowerCase();
-  const localesFiltrados = pendientesLocales.filter((inf) => {
+  const localesFiltrados = locales.filter((inf) => {
     if (numeroFiltro !== null && inf.numero_registro !== numeroFiltro) return false;
     if (filtroFecha && diaArgentina(inf.fecha_hora) !== filtroFecha) return false;
     if (clienteFiltroMin && !(inf.cliente_nombre || "").toLowerCase().includes(clienteFiltroMin)) return false;
@@ -417,7 +421,7 @@ export function ListaInformes() {
     if (filtroEquipo && inf.tipo_equipo !== filtroEquipo) return false;
     return true;
   });
-  const idsLocales = new Set(pendientesLocales.map((l) => l.id));
+  const idsLocales = new Set(locales.map((l) => l.id));
 
   const informesMap = new Map<string, InformeGeneral>();
   if (online) {
@@ -731,7 +735,7 @@ export function ListaInformes() {
                   data-tutorial={index === 0 ? "informe" : undefined}
                     className={`${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : "hover:bg-surface-container-low active:bg-surface-container-high"} list-item-in transition-all duration-300 cursor-pointer`}
                   style={{ "--item-delay": `${Math.min(index, 8) * 55}ms` } as React.CSSProperties}
-                  onClick={() => { window.location.hash = esObservador ? `#/informe/${encodeURIComponent(inf.id)}/pdf` : `#/informe/${encodeURIComponent(inf.id)}`; }}
+                  onClick={() => abrirInforme(inf)}
                 >
                   <td className="px-3 py-2 text-primary font-bold whitespace-nowrap">
                     {formatNumero(inf.numero_registro)}
@@ -835,11 +839,11 @@ export function ListaInformes() {
                data-tutorial={index === 0 ? "informe" : undefined}
                role="link"
                tabIndex={0}
-               onClick={() => { window.location.hash = esObservador ? `#/informe/${encodeURIComponent(inf.id)}/pdf` : `#/informe/${encodeURIComponent(inf.id)}`; }}
+               onClick={() => abrirInforme(inf)}
                onKeyDown={(e) => {
                  if (e.key === "Enter" || e.key === " ") {
                    e.preventDefault();
-                    window.location.hash = esObservador ? `#/informe/${encodeURIComponent(inf.id)}/pdf` : `#/informe/${encodeURIComponent(inf.id)}`;
+                   abrirInforme(inf);
                  }
                }}
                   className={`block bg-white border border-outline-variant rounded-lg p-md shadow-sm hover:-translate-y-1 hover:bg-surface-container-low hover:shadow-md active:scale-[0.99] transition-all duration-300 list-item-in ${inf.estado_sync === "error" ? "report-card-error" : inf.estado_sync !== "sincronizado" ? "report-card-pending" : ""} ${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : ""}`}

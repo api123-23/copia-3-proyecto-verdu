@@ -1221,7 +1221,8 @@ create trigger trg_touch_clientes
   for each row execute function public.tocar_actualizado_en();
 
 -- Visibilidad: los técnicos solo pueden consultar sus informes sin firma de
--- cliente; los administradores pueden consultar todos.
+-- cliente y, durante 24 horas desde la firma, los firmados (solo lectura:
+-- puede_editar_informe no cambia); los administradores pueden consultar todos.
 create or replace function public.puede_ver_informe(informe uuid)
 returns boolean
 language sql
@@ -1235,7 +1236,7 @@ as $$
       from public.informes_generales g
       where g.id = informe
       and g.tecnico_id = (select auth.uid())
-      and g.estado_firma <> 'firmado'
+      and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')
     );
 $$;
 
@@ -1279,7 +1280,7 @@ create policy clientes_delete_admin on clientes for delete to authenticated
 
 drop policy if exists informes_select on informes_generales;
 create policy informes_select on informes_generales for select to authenticated
-  using ((select public.rol_actual()) in ('admin', 'master') or (tecnico_id = (select auth.uid()) and estado_firma <> 'firmado'));
+  using ((select public.rol_actual()) in ('admin', 'master') or (tecnico_id = (select auth.uid()) and (estado_firma <> 'firmado' or firmado_en > now() - interval '24 hours')));
 drop policy if exists informes_insert on informes_generales;
 create policy informes_insert on informes_generales for insert to authenticated
   with check ((select public.es_admin()) or ((select public.rol_actual()) = 'tecnico' and tecnico_id = (select auth.uid())));
@@ -1295,12 +1296,12 @@ create policy informes_delete_admin on informes_generales for delete to authenti
 -- escrita en línea para que el planificador evalúe rol_actual() una sola vez
 -- y resuelva el exists con un join (antes: una llamada por fila). Mismo
 -- resultado: el exists solo mira informes que el propio técnico ya puede ver
--- por informes_select (suyos y sin firmar). puede_ver_informe() se conserva.
+-- por informes_select (suyos, sin firmar o firmados hace menos de 24 h). puede_ver_informe() se conserva.
 drop policy if exists moto_select on informes_motocompresor;
 create policy moto_select on informes_motocompresor for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informes_motocompresor.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informes_motocompresor.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists moto_write on informes_motocompresor;
 create policy moto_write on informes_motocompresor for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
@@ -1315,7 +1316,7 @@ drop policy if exists comp_select on informes_compresor;
 create policy comp_select on informes_compresor for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informes_compresor.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informes_compresor.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists comp_write on informes_compresor;
 create policy comp_write on informes_compresor for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
@@ -1330,7 +1331,7 @@ drop policy if exists veh_select on informes_vehiculos;
 create policy veh_select on informes_vehiculos for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informes_vehiculos.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informes_vehiculos.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists veh_write on informes_vehiculos;
 create policy veh_write on informes_vehiculos for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
@@ -1345,7 +1346,7 @@ drop policy if exists sec_select on informes_secadores;
 create policy sec_select on informes_secadores for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informes_secadores.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informes_secadores.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists sec_write on informes_secadores;
 create policy sec_write on informes_secadores for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
@@ -1360,7 +1361,7 @@ drop policy if exists ge_select on informes_grupo_electrogeno;
 create policy ge_select on informes_grupo_electrogeno for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informes_grupo_electrogeno.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informes_grupo_electrogeno.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists ge_write on informes_grupo_electrogeno;
 create policy ge_write on informes_grupo_electrogeno for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
@@ -1375,7 +1376,7 @@ drop policy if exists archivos_select on informe_archivos;
 create policy archivos_select on informe_archivos for select to authenticated
   using ((select public.rol_actual()) in ('admin', 'master')
     or exists (select 1 from public.informes_generales g
-      where g.id = informe_archivos.informe_id and g.tecnico_id = (select auth.uid()) and g.estado_firma <> 'firmado'));
+      where g.id = informe_archivos.informe_id and g.tecnico_id = (select auth.uid()) and (g.estado_firma <> 'firmado' or g.firmado_en > now() - interval '24 hours')));
 drop policy if exists archivos_insert on informe_archivos;
 create policy archivos_insert on informe_archivos for insert to authenticated
   with check (public.puede_editar_informe(informe_id));
