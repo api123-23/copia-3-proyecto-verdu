@@ -29,6 +29,8 @@ begin
   end if;
 end $$;
 alter table perfiles add column if not exists tutorial_informe_visto_en timestamptz;
+-- Aviso único del botón Reportar: nace vacía para que lo vean todos una vez.
+alter table perfiles add column if not exists tutorial_reportar_visto_en timestamptz;
 
 -- Roles: tecnico, admin (observador, solo lectura) y master.
 -- La conversión histórica "admin → master" ya se aplicó una vez y NO se
@@ -1520,3 +1522,51 @@ $$;
 
 revoke all on function public.revisar_salud_datos(timestamptz) from public, anon, authenticated;
 grant execute on function public.revisar_salud_datos(timestamptz) to service_role;
+
+-- ============================================================
+-- Reportes: lo que escriben los usuarios con el botón "Reportar". Son para
+-- quien mantiene la app: se leen en Supabase (Table Editor). Desde la app
+-- ningún rol puede leerlos, cambiarlos ni borrarlos: solo agregar.
+-- Tabla independiente: no toca informes ni ninguna otra tabla.
+-- ============================================================
+create table if not exists public.reportes (
+  numero bigint generated always as identity primary key,
+  resuelto boolean not null default false,
+  fecha timestamp not null, -- hora de Argentina, cuando se escribió
+  nombre text,
+  rol text,
+  problema text not null check (char_length(problema) between 1 and 2000),
+  version text check (char_length(version) <= 40),
+  dispositivo text check (char_length(dispositivo) <= 400),
+  usuario_id uuid default auth.uid(),
+  clave uuid not null unique -- la genera el celular: un reenvío no se duplica
+);
+
+alter table public.reportes enable row level security;
+revoke all on table public.reportes from anon, authenticated;
+grant insert (fecha, problema, version, dispositivo, clave) on table public.reportes to authenticated;
+
+drop policy if exists reportes_insert_propio on public.reportes;
+create policy reportes_insert_propio on public.reportes for insert to authenticated
+  with check (usuario_id = (select auth.uid()));
+
+-- El nombre y el rol los pone el servidor, así nadie puede escribir por otro.
+create or replace function public.completar_reporte()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  select coalesce(nullif(trim(concat_ws(' ', p.nombre, p.apellido)), ''), p.email),
+         case p.rol when 'tecnico' then 'Técnico' when 'admin' then 'Admin' else 'Master' end
+    into new.nombre, new.rol
+    from perfiles p where p.id = new.usuario_id;
+  return new;
+end;
+$$;
+revoke all on function public.completar_reporte() from public, anon, authenticated;
+
+drop trigger if exists trg_completar_reporte on public.reportes;
+create trigger trg_completar_reporte before insert on public.reportes
+  for each row execute function public.completar_reporte();

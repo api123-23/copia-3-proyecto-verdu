@@ -18,6 +18,7 @@ import { useEnLinea } from "@/lib/useEnLinea";
 import { LogoTipo } from "@/components/LogoTipo";
 import { Icono } from "@/components/Icono";
 import { FiltrosMovil } from "@/components/FiltrosMovil";
+import { BotonReportar } from "@/components/BotonReportar";
 import { PantallaCarga } from "@/components/PantallaCarga";
 import { VistaPdfInforme } from "@/components/informe/VistaPdfInforme";
 
@@ -580,6 +581,7 @@ export function ListaInformes() {
                Actualizar
             </button>
           ) : null}
+          {sesion ? <BotonReportar usuario={sesion.user.id} /> : null}
         </div>
       </div>
       </div>
@@ -692,9 +694,9 @@ export function ListaInformes() {
           No se pudo actualizar. Los datos locales se conservaron. {errorActualizacion}
         </div>
       ) : null}
-      {/* Lugar reservado para "Informar errores": a la derecha en el celular, a la izquierda en PC. */}
-      <div className="flex flex-wrap items-center gap-x-2 md:justify-between">
-        <p className="text-[12px] font-bold text-on-surface-variant hidden md:block">
+      {/* Reportar: a la derecha en el celular, a la izquierda en PC. */}
+      <div className="flex flex-wrap items-center gap-x-2">
+        <p className="text-[12px] font-bold text-on-surface-variant hidden md:mr-auto md:block md:pl-2">
           {totalMostrado} informe{totalMostrado === 1 ? "" : "s"}
           {tieneFiltros ? " (filtrado)" : ""}
         </p>
@@ -732,6 +734,7 @@ export function ListaInformes() {
             onLimpiar={limpiarFiltros}
           />
         ) : null}
+        {sesion ? <BotonReportar usuario={sesion.user.id} className="order-1 ml-auto md:order-first md:ml-0" /> : null}
       </div>
 
       {panelFiltros}

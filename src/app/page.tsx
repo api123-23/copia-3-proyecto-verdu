@@ -53,7 +53,11 @@ export default function Home() {
     if (!uid || ruta.tipo !== "lista" || estadoSesion !== "ok" || !listaCargada) return;
     let vigente = true;
     const t = window.setTimeout(async () => {
-      if (vigente && (await debeMostrarse(uid, "lista")) && vigente) iniciarRecorrido("lista");
+      // El aviso del botón Reportar es para quien ya vio el tutorial (en el tutorial es un paso más).
+      for (const recorrido of ["lista", "reportar"] as const) {
+        if (!vigente) return;
+        if ((await debeMostrarse(uid, recorrido)) && vigente) return iniciarRecorrido(recorrido);
+      }
     }, 900);
     return () => {
       vigente = false;

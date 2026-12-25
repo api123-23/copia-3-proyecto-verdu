@@ -9,11 +9,13 @@ import { supabase } from "./supabase";
 //    del navegador, se reinstala la app o se cambia de celular.
 // Regla: ante cualquier duda (sin conexión, error, base sin actualizar) NO se muestra.
 
-export type Recorrido = "lista" | "informe";
+// "reportar" es el aviso de un solo cartel sobre el botón nuevo.
+export type Recorrido = "lista" | "informe" | "reportar";
 
 const COLUMNA: Record<Recorrido, string> = {
   lista: "tutorial_lista_visto_en",
   informe: "tutorial_informe_visto_en",
+  reportar: "tutorial_reportar_visto_en",
 };
 const claveLocal = (uid: string, r: Recorrido) => `air-power-tutorial-${r}-${uid}`;
 const clavePendiente = (uid: string) => `air-power-tutorial-pendiente-${uid}`;

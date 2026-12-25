@@ -74,13 +74,14 @@ export function FiltrosMovil({ filtros, clientes, tecnicos, equipos, resultado, 
         aria-expanded={abierto}
         className={`relative inline-flex h-9 items-center gap-1.5 rounded border px-3 text-[12px] font-bold uppercase tracking-wider transition-all after:absolute after:-inset-1 active:scale-95 ${activos.length ? "border-primary bg-primary text-on-primary" : "border-outline-variant text-primary"}`}
       >
-        <IconoLinea nombre="filtro" className="h-4 w-4" grosor={2.2} />
+        {/* Con filtros puestos, el número va en lugar del ícono: así entra Reportar en el renglón. */}
+        {activos.length ? null : <IconoLinea nombre="filtro" className="h-4 w-4" grosor={2.2} />}
         Filtrar
         {activos.length ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-on-primary px-1 text-[12px] text-primary" aria-label={`${activos.length} activos`}>{activos.length}</span> : null}
       </button>
 
       {activos.length ? (
-        <div className="flex w-full flex-wrap items-center gap-2" aria-label="Filtros activos">
+        <div className="order-2 flex w-full flex-wrap items-center gap-2" aria-label="Filtros activos">
           {activos.map((f) => (
             <button key={f.clave} type="button" onClick={() => f.cambiar("")} aria-label={`Quitar filtro ${f.texto}`} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-primary/40 bg-surface-container-low px-3 text-[13px] font-medium text-primary active:scale-95">
               <span className="truncate">{f.texto}</span>

@@ -411,6 +411,7 @@ html.dark .report-card-error:hover { background-color: #243747 !important; color
 html.dark form[class*="bg-white"] { background-color: #17232e !important; border-color: #405466; }
 html.dark .modal-panel-in { background-color: #17232e; }
 html.dark .action-light-button { color: #071522 !important; }
+html.dark .boton-reportar { border-color: #b95757; color: #ffb4ab; }
 html.dark .signature-placeholder { background: #243747 !important; border-color: #71899d !important; color: #e3edf5 !important; opacity: 1 !important; }
 html.dark .signature-placeholder:hover { background: #31516a !important; color: #ffffff !important; }
 html.dark .signature-pad-surface { border-color: #71899d; background: #162430; }
