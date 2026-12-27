@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { descargarArchivosFaltantes } from "./descargas";
 import { supabase } from "./supabase";
+import { PENDIENTE, TODOS } from "./estados";
 import { normalizarValores } from "./informes";
 import { tablaAnexa } from "./sync";
 import type { CategoriaFoto, InformeGeneral, InformeGrupoElectrogeno, TipoEquipo, ValoresBase } from "./types";
@@ -58,9 +59,18 @@ export type FiltrosListado = {
   cliente: string;
   tecnicoId: string;
   tipoEquipo: string;
+  /** Categoría de seguimiento, o TODOS (admin y master). "": sin estados (técnicos). */
+  estado: string;
 };
 
-export type PaginaRemota = { informes: InformeGeneral[]; total: number };
+export type PaginaRemota = {
+  informes: InformeGeneral[];
+  total: number;
+  /** id del informe → clave de su estado (solo admin y master). */
+  estados: Record<string, string>;
+  /** Sin resultados en este estado: cuántos cumplen los mismos filtros en los demás. */
+  enOtrosEstados: number;
+};
 
 // Solo lo que muestra la lista (tabla de PC y tarjetas). La descarga y la vista
 // PDF traen el informe completo aparte (traerInformeRemoto). Estas filas son un
@@ -98,9 +108,13 @@ export function diaArgentina(iso: string): string {
 }
 
 function consultaListado(filtros: FiltrosListado, soloContar: boolean) {
-  let q = soloContar
-    ? supabase().from("informes_generales").select("id", { count: "exact", head: true })
-    : supabase().from("informes_generales").select(COLUMNAS_LISTADO, { count: "exact" });
+  const { estado } = filtros;
+  // Un informe sin fila en informes_estado está pendiente.
+  const porCategoria = !!estado && estado !== TODOS && estado !== PENDIENTE;
+  const columnas = (soloContar ? "id" : COLUMNAS_LISTADO) + (estado ? `, informes_estado${porCategoria ? "!inner" : ""}(estado)` : "");
+  let q = supabase().from("informes_generales").select(columnas, { count: "exact", head: soloContar });
+  if (estado === PENDIENTE) q = q.is("informes_estado", null);
+  if (porCategoria) q = q.eq("informes_estado.estado", estado);
   if (filtros.numero !== null) q = q.eq("numero_registro", filtros.numero);
   const rango = filtros.fecha ? rangoDiaArgentina(filtros.fecha) : null;
   if (rango) q = q.gte("fecha_hora", rango[0]).lt("fecha_hora", rango[1]);
@@ -129,13 +143,21 @@ export async function listarRemotos(pagina: number, filtros: FiltrosListado): Pr
     if (error.code === "PGRST103") {
       const { count: total, error: errorTotal } = await consultaListado(filtros, true);
       if (errorTotal) throw errorTotal;
-      return { informes: [], total: total ?? 0 };
+      return { informes: [], total: total ?? 0, estados: {}, enOtrosEstados: 0 };
     }
     throw error;
   }
   if (!data) throw new Error("Supabase no devolvió los informes.");
-  const informes = (data as unknown as FilaServidor[]).map(normalizar);
-  return { informes, total: count ?? desde + informes.length };
+  const filas = data as unknown as FilaServidor[];
+  const informes = filas.map(normalizar);
+  const estados: Record<string, string> = {};
+  if (filtros.estado) for (const f of filas) estados[String(f.id)] = (f.informes_estado as { estado: string } | null)?.estado ?? PENDIENTE;
+  const conFiltros = filtros.numero !== null || filtros.fecha || filtros.cliente.trim() || filtros.tecnicoId || filtros.tipoEquipo;
+  let enOtrosEstados = 0;
+  if (count === 0 && conFiltros && filtros.estado && filtros.estado !== TODOS) {
+    enOtrosEstados = (await consultaListado({ ...filtros, estado: TODOS }, true)).count ?? 0;
+  }
+  return { informes, total: count ?? desde + informes.length, estados, enOtrosEstados };
 }
 
 export async function traerInformeRemoto(id: string, opciones: { esperarArchivos?: boolean } = {}): Promise<boolean> {

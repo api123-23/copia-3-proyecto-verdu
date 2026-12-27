@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { navegar, parsearRuta } from "@/lib/hashRuta";
 import { db } from "@/lib/db";
 import { buscarClientes, leerCacheClientes } from "@/lib/clientes";
-import { INFORMES_POR_PAGINA, diaArgentina, listarRemotos, numeroDeFiltro, type FiltrosListado } from "@/lib/remoto";
+import { INFORMES_POR_PAGINA, diaArgentina, listarRemotos, numeroDeFiltro, type FiltrosListado, type PaginaRemota } from "@/lib/remoto";
 import { marcarListaCargada } from "@/lib/tutorial";
+import { PENDIENTE, TODOS, cambiarEstado, guardarVista, leerCategorias, leerVista, traerCategorias, type EstadoInforme } from "@/lib/estados";
 import { supabase } from "@/lib/supabase";
 import { fetchAutenticado } from "@/lib/fetchAutenticado";
 import type { InformeGeneral } from "@/lib/types";
@@ -19,6 +20,7 @@ import { LogoTipo } from "@/components/LogoTipo";
 import { Icono } from "@/components/Icono";
 import { FiltrosMovil } from "@/components/FiltrosMovil";
 import { BotonReportar } from "@/components/BotonReportar";
+import { BarraEstados, EtiquetaEstado, MenuEstado, variablesEstado } from "@/components/EstadosInforme";
 import { PantallaCarga } from "@/components/PantallaCarga";
 import { VistaPdfInforme } from "@/components/informe/VistaPdfInforme";
 
@@ -112,7 +114,7 @@ function paginaCorregida(pagina: number, total: number): number | null {
   return pagina > ultima ? ultima : null;
 }
 
-type ResultadoPagina = { clave: string; informes: InformeGeneral[]; total: number };
+type ResultadoPagina = PaginaRemota & { clave: string };
 
 // Dónde estaba la lista al abrir un informe, para volver al mismo lugar al salir.
 // Vive en memoria: al reabrir la app se empieza en la página 1.
@@ -185,16 +187,49 @@ export function ListaInformes() {
   const [filtroTecnico, setFiltroTecnico] = useState(lugar?.tecnico ?? "");
   const [filtroEquipo, setFiltroEquipo] = useState(lugar?.equipo ?? "");
 
+  // Estados de seguimiento: solo para admin y master (el técnico no pide ni ve nada de esto).
+  const verEstados = !!uidSesion && (esMaster || esObservador);
+  const [categorias, setCategorias] = useState<EstadoInforme[]>(() => (typeof window === "undefined" ? [] : leerCategorias()));
+  const [vistaElegida, setVistaElegida] = useState<string | null>(null);
+  const vistaGuardada = verEstados ? vistaElegida ?? leerVista(uidSesion) : "";
+  // Si la categoría guardada se borró o se desactivó, se vuelve a Pendiente.
+  const vista = !verEstados || vistaGuardada === TODOS || categorias.some((c) => c.clave === vistaGuardada && c.activo) ? vistaGuardada : PENDIENTE;
+  const [menuEstado, setMenuEstado] = useState<{ id: string; boton: HTMLElement } | null>(null);
+  const cerrarMenuEstado = useCallback(() => setMenuEstado(null), []);
+  const [guardandoEstado, setGuardandoEstado] = useState<string | null>(null);
+  const [avisoEstado, setAvisoEstado] = useState<{ texto: string; deshacer?: { id: string; estado: string } } | null>(null);
+  const [recarga, setRecarga] = useState(0);
+
+  useEffect(() => {
+    if (!verEstados || !online) return;
+    let activo = true;
+    traerCategorias().then((lista) => { if (activo) setCategorias(lista); }).catch(() => { /* quedan las guardadas */ });
+    return () => { activo = false; };
+  }, [verEstados, online]);
+
+  useEffect(() => {
+    if (!avisoEstado) return;
+    const t = window.setTimeout(() => setAvisoEstado(null), 7000);
+    return () => window.clearTimeout(t);
+  }, [avisoEstado]);
+
+  function elegirVista(nueva: string) {
+    if (uidSesion) guardarVista(uidSesion, nueva);
+    setVistaElegida(nueva);
+    setPagina(1);
+  }
+
   // Los filtros se aplican en el servidor sobre TODOS los informes.
   const numeroFiltro = numeroDeFiltro(filtroNumero);
   const clienteFiltro = filtroCliente.trim();
-  const claveConsulta = JSON.stringify([pagina, numeroFiltro, filtroFecha, clienteFiltro, filtroTecnico, filtroEquipo]);
+  const claveConsulta = JSON.stringify([pagina, numeroFiltro, filtroFecha, clienteFiltro, filtroTecnico, filtroEquipo, vista]);
   const filtrosServidor: FiltrosListado = {
     numero: numeroFiltro,
     fecha: filtroFecha,
     cliente: clienteFiltro,
     tecnicoId: filtroTecnico,
     tipoEquipo: filtroEquipo,
+    estado: vista,
   };
   const primeraConsultaHecha = useRef(false);
 
@@ -368,6 +403,7 @@ export function ListaInformes() {
       cliente: clienteFiltro,
       tecnicoId: filtroTecnico,
       tipoEquipo: filtroEquipo,
+      estado: vista,
     };
     const refrescar = () => {
       const ahora = Date.now();
@@ -401,7 +437,7 @@ export function ListaInformes() {
       window.removeEventListener("focus", refrescar);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [cargando, sesion, online, pagina, numeroFiltro, filtroFecha, clienteFiltro, filtroTecnico, filtroEquipo, claveConsulta]);
+  }, [cargando, sesion, online, pagina, numeroFiltro, filtroFecha, clienteFiltro, filtroTecnico, filtroEquipo, vista, recarga, claveConsulta]);
 
   // Aviso para el tutorial: la lista terminó su primera carga.
   const primeraCargaLista = !cargando && !!locales && (!online || !sesion || remotosCargados);
@@ -445,6 +481,44 @@ export function ListaInformes() {
     navegar(`#/informe/${encodeURIComponent(inf.id)}${soloLectura ? "/pdf" : ""}`);
   }
 
+  const estadoDe = (id: string): EstadoInforme | undefined => {
+    const clave = verEstados ? resultado?.estados[id] : undefined;
+    return clave ? categorias.find((c) => c.clave === clave) ?? { clave, nombre: clave, color: "#5f7180", activo: false } : undefined;
+  };
+  const categoriasActivas = categorias.filter((c) => c.activo);
+  // Lo que está en este equipo sin subir todavía no tiene estado: va con los pendientes.
+  const conLocales = !verEstados || vista === TODOS || vista === PENDIENTE;
+
+  async function ponerEstado(id: string, estado: string, esDeshacer = false) {
+    setMenuEstado(null);
+    const anterior = resultado?.estados[id] ?? PENDIENTE;
+    if (guardandoEstado || (!esDeshacer && estado === anterior)) return;
+    const numero = formatNumero(resultado?.informes.find((i) => i.id === id)?.numero_registro ?? null);
+    setGuardandoEstado(id);
+    setAvisoEstado(null);
+    try {
+      await cambiarEstado(id, estado);
+      setResultado((r) => {
+        if (!r) return r;
+        const sigue = vista === TODOS || vista === estado || !r.informes.some((i) => i.id === id);
+        return { ...r, estados: { ...r.estados, [id]: estado }, informes: sigue ? r.informes : r.informes.filter((i) => i.id !== id), total: sigue ? r.total : r.total - 1 };
+      });
+      setRecarga((n) => n + 1);
+      const nombre = categorias.find((c) => c.clave === estado)?.nombre ?? estado;
+      setAvisoEstado(esDeshacer ? { texto: `Se deshizo: volvió a ${nombre}` } : { texto: `Informe № ${numero}: ${nombre}`, deshacer: { id, estado: anterior } });
+    } catch (error) {
+      console.error("[lista] No se pudo cambiar el estado:", error);
+      setAvisoEstado({ texto: "No se pudo cambiar el estado. Revisá la conexión y probá de nuevo." });
+    } finally {
+      setGuardandoEstado(null);
+    }
+  }
+
+  const etiquetaEstado = (id: string, className = "") => {
+    const estado = estadoDe(id);
+    return estado ? <EtiquetaEstado estado={estado} guardando={guardandoEstado === id} onAbrir={(boton) => setMenuEstado({ id, boton })} className={className} /> : null;
+  };
+
   // Borradores y pendientes viven en el equipo: se filtran acá (con los mismos
   // criterios que el servidor) y se muestran siempre en la página 1.
   const clienteFiltroMin = clienteFiltro.toLowerCase();
@@ -467,7 +541,7 @@ export function ListaInformes() {
       if (visible) informesMap.set(r.id, visible);
     }
   }
-  if (pagina === 1 || !online) {
+  if ((pagina === 1 && conLocales) || !online) {
     for (const l of localesFiltrados) informesMap.set(l.id, l);
   }
   const esBorradorLocal = (inf: InformeGeneral) => inf.estado_sync !== "sincronizado" && !inf.listo_para_enviar;
@@ -512,7 +586,7 @@ export function ListaInformes() {
   const tieneFiltros = !!(filtroNumero.trim() || filtroFecha || clienteFiltro || filtroTecnico || filtroEquipo);
   // Total: lo del servidor + lo creado en este equipo que todavía no subió.
   const totalMostrado = online
-    ? totalServidor + localesFiltrados.filter((l) => l.numero_registro === null).length
+    ? totalServidor + (conLocales ? localesFiltrados.filter((l) => l.numero_registro === null).length : 0)
     : informes.length;
 
   function irAPagina(n: number) {
@@ -554,7 +628,7 @@ export function ListaInformes() {
     );
   }
 
-  if (informes.length === 0 && !tieneFiltros && pagina === 1 && !cargandoPagina && !falloPagina) {
+  if (informes.length === 0 && !tieneFiltros && (!verEstados || vista === TODOS || !online) && pagina === 1 && !cargandoPagina && !falloPagina) {
     return (
       <div>
          <div className="mx-4 md:mx-0 my-sm p-xl bg-white border border-outline-variant rounded-lg text-center">
@@ -737,6 +811,8 @@ export function ListaInformes() {
         {sesion ? <BotonReportar usuario={sesion.user.id} className="order-1 ml-auto md:order-first md:ml-0" /> : null}
       </div>
 
+      {verEstados && online ? <BarraEstados categorias={categoriasActivas} vista={vista} onElegir={elegirVista} /> : null}
+
       {panelFiltros}
 
       {falloPagina ? (
@@ -751,11 +827,22 @@ export function ListaInformes() {
         </div>
       ) : null}
 
+      {verEstados && informes.length === 0 && !tieneFiltros && !cargandoPagina && !falloPagina ? (
+        <div className="p-lg bg-white border border-outline-variant rounded-lg text-center">
+          <p className="text-body-lg text-on-surface-variant">No hay informes en {categorias.find((c) => c.clave === vista)?.nombre ?? "este estado"}.</p>
+        </div>
+      ) : null}
+
       {informes.length === 0 && tieneFiltros && !cargandoPagina && !falloPagina ? (
         <div className="p-lg bg-white border border-outline-variant rounded-lg text-center">
           <p className="text-body-lg text-on-surface-variant">
-            No hay informes que coincidan con los filtros.
+            No hay informes que coincidan con los filtros{verEstados && vista !== TODOS ? ` en ${categorias.find((c) => c.clave === vista)?.nombre ?? "este estado"}` : ""}.
           </p>
+          {resultadoVigente?.enOtrosEstados ? (
+            <button type="button" onClick={() => elegirVista(TODOS)} className="mx-auto mt-sm block min-h-[40px] rounded border border-primary px-4 text-[13px] font-bold text-primary active:scale-95">
+              Hay {resultadoVigente.enOtrosEstados} en otros estados. Ver
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={limpiarFiltros}
@@ -776,6 +863,7 @@ export function ListaInformes() {
               <th className="px-3 py-2 font-bold">Cliente</th>
               <th className="px-3 py-2 font-bold">Técnico</th>
               <th className="px-3 py-2 font-bold">Equipo</th>
+               {verEstados ? <th className="px-1 py-2 font-bold">Estado</th> : null}
                <th className="px-3 py-2 font-bold">Firma</th>
                <th className="px-3 py-2 font-bold">Sync</th>
                <th className="px-3 py-2 font-bold text-right">PDF</th>
@@ -787,12 +875,13 @@ export function ListaInformes() {
               const esLocal = idsLocales.has(inf.id);
               const sync = esLocal ? badgeSync(inf, enLinea, avanceSubida?.get(inf.id)) : null;
               const esBorradorPc = esLocal && !inf.listo_para_enviar;
+              const estado = estadoDe(inf.id);
               return (
                 <tr
                   key={inf.id}
                   data-tutorial={index === 0 ? "informe" : undefined}
-                    className={`${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : "hover:bg-surface-container-low active:bg-surface-container-high"} list-item-in transition-all duration-300 cursor-pointer`}
-                  style={{ "--item-delay": `${Math.min(index, 8) * 55}ms` } as React.CSSProperties}
+                    className={`${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : "hover:bg-surface-container-low active:bg-surface-container-high"} list-item-in transition-all duration-300 cursor-pointer ${estado ? "con-estado" : ""}`}
+                  style={{ "--item-delay": `${Math.min(index, 8) * 55}ms`, ...variablesEstado(estado) } as React.CSSProperties}
                   onClick={() => abrirInforme(inf)}
                 >
                   <td className="px-3 py-2 text-primary font-bold whitespace-nowrap">
@@ -804,6 +893,7 @@ export function ListaInformes() {
                     {nombreTecnico(inf.tecnico_id)}
                   </td>
                   <td className="px-3 py-2 min-w-[8rem] leading-snug">{tipo}</td>
+                  {verEstados ? <td className="px-1 py-2">{etiquetaEstado(inf.id, "max-w-[150px]")}</td> : null}
                    <td className="px-3 py-2 whitespace-nowrap">
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase transition-colors duration-500 ${estadoFirmaClase(inf)}`}>
                       {inf.estado_firma === "firmado" ? "Firmado" : "Sin firma"}
@@ -891,6 +981,7 @@ export function ListaInformes() {
           const sync = esLocal ? badgeSync(inf, enLinea, avanceSubida?.get(inf.id)) : null;
           const esBorrador = esLocal && !inf.listo_para_enviar;
           const fecha = formatoFecha(inf.fecha_hora);
+          const estado = estadoDe(inf.id);
           return (
              <div
                key={inf.id}
@@ -904,8 +995,8 @@ export function ListaInformes() {
                    abrirInforme(inf);
                  }
                }}
-                  className={`block bg-white border border-outline-variant rounded-lg p-md shadow-sm hover:-translate-y-1 hover:bg-surface-container-low hover:shadow-md active:scale-[0.99] transition-all duration-300 list-item-in ${inf.estado_sync === "error" ? "report-card-error" : inf.estado_sync !== "sincronizado" ? "report-card-pending" : ""} ${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : ""}`}
-                  style={{ "--item-delay": `${Math.min(index, 8) * 55}ms` } as React.CSSProperties}
+                  className={`block bg-white border border-outline-variant rounded-lg p-md shadow-sm hover:-translate-y-1 hover:bg-surface-container-low hover:shadow-md active:scale-[0.99] transition-all duration-300 list-item-in ${inf.estado_sync === "error" ? "report-card-error" : inf.estado_sync !== "sincronizado" ? "report-card-pending" : ""} ${resaltadoId === inf.id ? "animate-[reportHighlight_2.8s_ease-out]" : ""} ${estado && !esLocal ? "con-estado" : ""}`}
+                  style={{ "--item-delay": `${Math.min(index, 8) * 55}ms`, ...variablesEstado(estado) } as React.CSSProperties}
             >
               <div className="flex justify-between items-center mb-xs">
                 <span className="text-title-md font-bold text-primary">
@@ -950,7 +1041,8 @@ export function ListaInformes() {
                   ) : null}
                 </div>
                ) : null}
-                <div data-tutorial={index === 0 ? "pdf" : undefined} className="mt-sm flex justify-end gap-1">
+                <div data-tutorial={index === 0 ? "pdf" : undefined} className="mt-sm flex items-center justify-end gap-1">
+                  {etiquetaEstado(inf.id, "mr-auto")}
                   {esBorrador ? (
                     <button
                       type="button"
@@ -968,7 +1060,7 @@ export function ListaInformes() {
                   <button
                     type="button"
                     disabled={descargandoId !== null}
-                    className="inline-flex items-center gap-1 rounded border border-primary px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-primary active:scale-95 transition-all disabled:cursor-wait disabled:opacity-60"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-primary px-2 py-1.5 text-[11px] min-[380px]:px-3 font-bold uppercase tracking-wider text-primary active:scale-95 transition-all disabled:cursor-wait disabled:opacity-60"
                     onClick={(e) => {
                       e.stopPropagation();
                       setDescargandoId(inf.id);
@@ -979,7 +1071,7 @@ export function ListaInformes() {
                   </button>
                   <button
                     type="button"
-                    className="inline-flex items-center rounded border border-primary px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-primary active:scale-95 transition-all"
+                    className="inline-flex items-center whitespace-nowrap rounded border border-primary px-2 py-1.5 text-[11px] min-[380px]:px-3 font-bold uppercase tracking-wider text-primary active:scale-95 transition-all"
                     onClick={(e) => {
                       e.stopPropagation();
                       window.location.hash = `#/informe/${encodeURIComponent(inf.id)}/pdf`;
@@ -1019,6 +1111,18 @@ export function ListaInformes() {
             Siguiente
           </button>
         </nav>
+      ) : null}
+
+      {menuEstado ? <MenuEstado boton={menuEstado.boton} categorias={categoriasActivas} actual={resultado?.estados[menuEstado.id] ?? PENDIENTE} onElegir={(clave) => void ponerEstado(menuEstado.id, clave)} onCerrar={cerrarMenuEstado} /> : null}
+      {avisoEstado ? (
+        <div className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4" style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}>
+          <div role="status" className="pointer-events-auto flex min-h-12 max-w-md items-center gap-3 rounded bg-inverse-surface py-1 pl-4 pr-2 text-[14px] text-inverse-on-surface shadow-xl">
+            <span className="py-2">{avisoEstado.texto}</span>
+            {avisoEstado.deshacer ? (
+              <button type="button" onClick={() => { const d = avisoEstado.deshacer; if (d) void ponerEstado(d.id, d.estado, true); }} className="min-h-11 shrink-0 rounded px-3 font-bold underline active:scale-95">Deshacer</button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </div>
   );

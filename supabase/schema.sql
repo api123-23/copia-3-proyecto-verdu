@@ -1570,3 +1570,75 @@ revoke all on function public.completar_reporte() from public, anon, authenticat
 drop trigger if exists trg_completar_reporte on public.reportes;
 create trigger trg_completar_reporte before insert on public.reportes
   for each row execute function public.completar_reporte();
+
+-- ============================================================
+-- Estado de cada informe (Pendiente, Garantía, Cotizado…): seguimiento interno
+-- que solo ven y cambian admin y master. Va aparte de informes_generales: el
+-- técnico no lo ve y cambiarlo no toca el informe, el PDF ni la sincronización.
+--
+-- Las categorías se editan en Supabase (Table Editor → estados_informe), sin
+-- publicar la app: nombre, color (#rrggbb), orden y activo (false = no se ofrece
+-- más). Para agregar una: fila nueva con una clave corta en minúsculas.
+-- Para pasar todos los informes de una categoría a otra (SQL Editor):
+--   update public.informes_estado set estado = 'nueva' where estado = 'cotizado';
+-- Para devolverlos a pendiente:
+--   delete from public.informes_estado where estado = 'cotizado';
+-- ============================================================
+create table if not exists public.estados_informe (
+  clave text primary key check (clave ~ '^[a-z0-9_]{1,30}$' and clave <> 'todos'),
+  nombre text not null check (char_length(trim(nombre)) between 1 and 20),
+  color text not null check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  orden int not null default 100,
+  activo boolean not null default true,
+  check (clave <> 'pendiente' or activo)
+);
+-- Solo la primera vez: si después se renombra o borra una, repetir esto no la repone.
+insert into public.estados_informe (clave, nombre, color, orden)
+select * from (values
+  ('pendiente', 'Pendiente', '#1d6fd1', 10),
+  ('garantia', 'Garantía', '#e8890c', 20),
+  ('cotizado', 'Cotizado', '#2e9e4f', 30)
+) as v (clave, nombre, color, orden)
+where not exists (select 1 from public.estados_informe);
+
+-- Un informe sin fila acá está pendiente. Una categoría en uso no se puede borrar.
+create table if not exists public.informes_estado (
+  informe_id uuid primary key references public.informes_generales (id) on delete cascade,
+  estado text not null references public.estados_informe (clave) on update cascade on delete restrict
+    check (estado <> 'pendiente'),
+  cambiado_por uuid default auth.uid(),
+  cambiado_en timestamptz not null default now()
+);
+create index if not exists idx_informes_estado on public.informes_estado (estado);
+
+alter table public.estados_informe enable row level security;
+alter table public.informes_estado enable row level security;
+revoke all on table public.estados_informe, public.informes_estado from anon, authenticated;
+grant select on table public.estados_informe to authenticated;
+grant select, delete on table public.informes_estado to authenticated;
+grant insert (informe_id, estado), update (informe_id, estado) on table public.informes_estado to authenticated;
+
+drop policy if exists estados_informe_select on public.estados_informe;
+create policy estados_informe_select on public.estados_informe for select to authenticated
+  using ((select public.rol_actual()) in ('admin', 'master'));
+drop policy if exists informes_estado_gestion on public.informes_estado;
+create policy informes_estado_gestion on public.informes_estado for all to authenticated
+  using ((select public.rol_actual()) in ('admin', 'master'))
+  with check ((select public.rol_actual()) in ('admin', 'master'));
+
+-- Quién y cuándo lo cambió los pone el servidor.
+create or replace function public.firmar_cambio_estado()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.cambiado_por := auth.uid();
+  new.cambiado_en := now();
+  return new;
+end;
+$$;
+revoke all on function public.firmar_cambio_estado() from public, anon, authenticated;
+drop trigger if exists trg_firmar_cambio_estado on public.informes_estado;
+create trigger trg_firmar_cambio_estado before insert or update on public.informes_estado
+  for each row execute function public.firmar_cambio_estado();
