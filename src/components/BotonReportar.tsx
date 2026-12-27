@@ -13,6 +13,7 @@ export function BotonReportar({ usuario, className = "" }: { usuario: string; cl
   const [estado, setEstado] = useState<"escribir" | "enviando" | "enviado" | "guardado" | "error">("escribir");
   const botonRef = useRef<HTMLButtonElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
+  const fondoRef = useRef<HTMLDivElement>(null);
   const terminado = estado === "enviado" || estado === "guardado";
 
   useEffect(() => {
@@ -26,11 +27,25 @@ export function BotonReportar({ usuario, className = "" }: { usuario: string; cl
     const boton = botonRef.current;
     const scrollPrevio = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    campoRef.current?.focus();
+    // Al abrir el teclado, el iPhone a veces corre la pantalla y el título quedaba tapado por la hora.
+    const vista = window.visualViewport;
+    const acomodar = () => {
+      const fondo = fondoRef.current;
+      if (!fondo || !vista) return;
+      const conZoom = vista.scale > 1.01;
+      fondo.style.translate = conZoom ? "" : `0 ${vista.offsetTop}px`;
+      fondo.style.paddingBottom = conZoom ? "" : `${Math.max(0, fondo.offsetHeight - vista.height) + 12}px`;
+    };
+    vista?.addEventListener("resize", acomodar);
+    vista?.addEventListener("scroll", acomodar);
+    acomodar();
+    campoRef.current?.focus({ preventScroll: true });
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setAbierto(false); };
     window.addEventListener("keydown", tecla);
     return () => {
       document.body.style.overflow = scrollPrevio;
+      vista?.removeEventListener("resize", acomodar);
+      vista?.removeEventListener("scroll", acomodar);
       window.removeEventListener("keydown", tecla);
       boton?.focus({ preventScroll: true });
     };
@@ -69,6 +84,7 @@ export function BotonReportar({ usuario, className = "" }: { usuario: string; cl
       {abierto ? createPortal(
         // Arriba en el celular: abajo, el teclado taparía el botón Enviar.
         <div
+          ref={fondoRef}
           className="modal-backdrop-in fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/50 px-3 pb-3 sm:items-center"
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}
           onClick={(e) => { if (e.target === e.currentTarget) setAbierto(false); }}
