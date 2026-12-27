@@ -779,7 +779,7 @@ export function ListaInformes() {
           onClick={actualizar}
               data-tutorial="actualizar"
           disabled={actualizando || !online}
-           className={`my-2 inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wider border border-outline-variant rounded px-3 py-2 active:scale-95 transition-all duration-300 ${
+           className={`relative my-2 inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wider border border-outline-variant rounded px-3 py-2 active:scale-95 transition-all duration-300 ${
             actualizando
               ? "opacity-50 cursor-not-allowed"
               : online
@@ -787,10 +787,11 @@ export function ListaInformes() {
                 : "opacity-50 cursor-not-allowed"
           }`}
         >
+           {/* El círculo va encima del texto: si ocupara lugar, el botón crecería y correría a los demás. */}
            {actualizando ? (
-             <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Actualizando" />
+             <span className="absolute inset-0 m-auto h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Actualizando" />
            ) : null}
-           Actualizar
+           <span className={actualizando ? "opacity-0" : ""}>Actualizar</span>
         </button>
         {esMaster && !esPc ? (
           <FiltrosMovil
