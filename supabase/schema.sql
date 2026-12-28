@@ -1572,7 +1572,7 @@ create trigger trg_completar_reporte before insert on public.reportes
   for each row execute function public.completar_reporte();
 
 -- ============================================================
--- Estado de cada informe (Pendiente, Garantía, Cotizado…): seguimiento interno
+-- Estado de cada informe (Pendiente, Garantía, Terminado…): seguimiento interno
 -- que solo ven y cambian admin y master. Va aparte de informes_generales: el
 -- técnico no lo ve y cambiarlo no toca el informe, el PDF ni la sincronización.
 --
@@ -1593,11 +1593,12 @@ create table if not exists public.estados_informe (
   check (clave <> 'pendiente' or activo)
 );
 -- Solo la primera vez: si después se renombra o borra una, repetir esto no la repone.
+-- 'cotizado' se muestra como "Terminado": cambió el nombre, la clave quedó igual.
 insert into public.estados_informe (clave, nombre, color, orden)
 select * from (values
   ('pendiente', 'Pendiente', '#1d6fd1', 10),
   ('garantia', 'Garantía', '#e8890c', 20),
-  ('cotizado', 'Cotizado', '#2e9e4f', 30)
+  ('cotizado', 'Terminado', '#2e9e4f', 30)
 ) as v (clave, nombre, color, orden)
 where not exists (select 1 from public.estados_informe);
 

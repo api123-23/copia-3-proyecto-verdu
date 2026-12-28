@@ -55,7 +55,7 @@ export function EtiquetaEstado({ estado, guardando, onAbrir, className = "" }: {
       disabled={guardando}
       onClick={(e) => { e.stopPropagation(); onAbrir(e.currentTarget); }}
       onKeyDown={(e) => e.stopPropagation()}
-      className={`etiqueta-estado relative inline-flex h-[30px] min-w-0 items-center gap-1.5 rounded border px-2 text-[11px] font-bold uppercase tracking-wide transition-all after:absolute after:-inset-1.5 active:scale-95 disabled:opacity-60 ${className}`}
+      className={`etiqueta-estado relative inline-flex h-[30px] min-w-0 items-center gap-1.5 rounded border px-2 text-[11px] font-bold uppercase transition-all max-[379px]:gap-1 max-[379px]:px-1.5 after:absolute after:-inset-1.5 active:scale-95 disabled:opacity-60 ${className}`}
       style={{ borderColor: estado.color }}
     >
       {guardando ? <span className="h-[9px] w-[9px] shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Punto color={estado.color} />}
